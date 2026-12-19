@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#101522">
+    <title>Base Wallet Connect</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: #101522;
+        color: #f5f7fb;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        min-height: 100vh;
+        margin: 0;
+        display: grid;
+        place-items: center;
+        padding: 24px;
+        background:
+          radial-gradient(ellipse at 50% 0, rgb(71 111 255 / 18%), transparent 48%),
+          #101522;
+      }
+
+      main {
+        width: min(100%, 440px);
+        padding: 32px;
+        border: 1px solid #293247;
+        border-radius: 20px;
+        background: #171e2d;
+        box-shadow: 0 24px 80px rgb(0 0 0 / 28%);
+      }
+
+      .eyebrow {
+        margin: 0 0 10px;
+        color: #9cafff;
+        font-size: 0.78rem;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.7rem, 7vw, 2.2rem);
+        letter-spacing: -0.04em;
+      }
+
+      .intro {
+        margin: 12px 0 24px;
+        color: #aeb8ca;
+        line-height: 1.6;
+      }
+
+      button {
+        width: 100%;
+        min-height: 48px;
+        border: 0;
+        border-radius: 12px;
+        background: #526fff;
+        color: white;
+        cursor: pointer;
+        font: inherit;
+        font-weight: 700;
+      }
+
+      button:hover:not(:disabled) {
+        background: #6680ff;
+      }
+
+      button:focus-visible {
+        outline: 3px solid #aebaff;
+        outline-offset: 3px;
+      }
+
+      button:disabled {
+        cursor: wait;
+        opacity: 0.7;
+      }
+
+      .details {
+        display: grid;
+        gap: 14px;
+        margin: 22px 0 0;
+      }
+
+      .details div {
+        padding: 14px;
+        border: 1px solid #293247;
+        border-radius: 12px;
+        background: #121826;
+      }
+
+      dt {
+        margin-bottom: 6px;
+        color: #9ba8bd;
+        font-size: 0.8rem;
+      }
+
+      dd {
+        margin: 0;
+        overflow-wrap: anywhere;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 0.88rem;
+      }
+
+      #status {
+        min-height: 1.5em;
+        margin: 16px 0 0;
+        color: #b6c1d5;
+        font-size: 0.9rem;
+      }
+
+      .notice {
+        margin: 22px 0 0;
+        padding-top: 18px;
+        border-top: 1px solid #293247;
+        color: #9ba8bd;
+        font-size: 0.83rem;
+        line-height: 1.55;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <p class="eyebrow">Base · Wallet connection</p>
+      <h1>Connect your wallet</h1>
+      <p class="intro">Connect an EVM wallet to view its active address and network.</p>
+      <button id="connect" type="button">Connect Wallet</button>
+      <dl class="details" aria-live="polite">
+        <div>
+          <dt>Wallet address</dt>
+          <dd id="address">Not connected</dd>
+        </div>
+        <div>
+          <dt>Network</dt>
+          <dd id="network">Not connected</dd>
+        </div>
+      </dl>
+      <p id="status" role="status" aria-live="polite"></p>
+      <p class="notice">This page only connects and displays your wallet. It does not request signatures, token approvals, or transactions. No wallet address is stored or hard-coded.</p>
+    </main>
+    <script>
+      const BASE_CHAIN_ID = "0x2105";
+      const button = document.querySelector("#connect");
+      const addressElement = document.querySelector("#address");
+      const networkElement = document.querySelector("#network");
+      const statusElement = document.querySelector("#status");
+
+      function showWallet(account, chainId) {
+        addressElement.textContent = account || "Not connected";
+        networkElement.textContent = chainId
+          ? chainId.toLowerCase() === BASE_CHAIN_ID
+            ? "Base"
+            : `Other EVM network (chain ID ${Number.parseInt(chainId, 16)})`
+          : "Not connected";
+        button.textContent = account ? "Wallet Connected" : "Connect Wallet";
+        button.disabled = Boolean(account);
+      }
+
+      async function connectWallet() {
+        const provider = window.ethereum;
+        if (!provider || typeof provider.request !== "function") {
+          statusElement.textContent = "No injected wallet found. Install or open an EVM wallet browser extension, then try again.";
+          return;
+        }
+
+        button.disabled = true;
+        statusElement.textContent = "Waiting for wallet connection…";
+        try {
+          const accounts = await provider.request({ method: "eth_requestAccounts" });
+          const chainId = await provider.request({ method: "eth_chainId" });
+          showWallet(accounts[0] || "", chainId);
+          statusElement.textContent = accounts.length ? "" : "No wallet account was shared.";
+        } catch (error) {
+          showWallet("", "");
+          statusElement.textContent = error && error.code === 4001
+            ? "Connection request was declined in your wallet."
+            : "Could not connect to the wallet. Check the wallet and try again.";
+        }
+      }
+
+      button.addEventListener("click", connectWallet);
+
+      if (window.ethereum && typeof window.ethereum.on === "function") {
+        window.ethereum.on("accountsChanged", (accounts) => {
+          if (!accounts.length) {
+            showWallet("", "");
+            statusElement.textContent = "Wallet disconnected.";
+            return;
+          }
+          window.ethereum.request({ method: "eth_chainId" }).then((chainId) => {
+            showWallet(accounts[0], chainId);
+            statusElement.textContent = "";
+          }).catch(() => {
+            showWallet("", "");
+            statusElement.textContent = "Could not read the wallet network.";
+          });
+        });
+
+        window.ethereum.on("chainChanged", (chainId) => {
+          window.ethereum.request({ method: "eth_accounts" }).then((accounts) => {
+            showWallet(accounts[0] || "", chainId);
+            statusElement.textContent = "";
+          }).catch(() => {
+            showWallet("", "");
+            statusElement.textContent = "Could not read the wallet account.";
+          });
+        });
+
+        window.ethereum.on("disconnect", () => {
+          showWallet("", "");
+          statusElement.textContent = "Wallet disconnected.";
+        });
+      }
+    </script>
+  </body>
+</html>
